@@ -7,6 +7,7 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.symbolsolver.JavaSymbolSolver;
 import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver;
 import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver;
+import core.exception.IllegalJavaSyntaxException;
 
 /**
  * Parser class is where we will parse the code and return a list of violations the parser converts
@@ -38,6 +39,12 @@ public class Parser {
    *     if parsing fails.
    */
   public ParseResult<CompilationUnit> parse(String sourceCode) {
-    return javaParser.parse(sourceCode);
+    var res = javaParser.parse(sourceCode);
+
+    if (!res.isSuccessful() || res.getResult().isEmpty()) {
+      throw new IllegalJavaSyntaxException("Parsing failed with problems", res.getProblems());
+    }
+
+    return res;
   }
 }

@@ -120,12 +120,11 @@ public class TransactionalSelfInvocationRule implements Rule {
   }
 
   private Violation createSelfInvocationViolation(MethodCallExpr expr) {
-    return new Violation(
+    return violationAt(
+        expr,
         TRANSACTIONAL_SELF_INVOCATION_RULE_ID,
         "Method call to a @Transactional method from within the same class.",
         Severity.WARNING,
-        expr.getBegin().map(p -> p.line).orElse(-1),
-        expr.getBegin().map(p -> p.column).orElse(-1),
         "Consider refactoring the code to avoid self-invocation of @Transactional methods.");
   }
 }

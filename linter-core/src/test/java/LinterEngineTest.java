@@ -2,9 +2,12 @@ import static core.Constants.CATCH_CLAUSE_RULE_ID;
 import static core.Constants.TRANSACTIONAL_SELF_INVOCATION_RULE_ID;
 import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import core.LinterEngine;
 import core.Parser;
 import core.Violation;
+import core.exception.IllegalJavaSyntaxException;
 import core.rules.EmptyCatchRule;
 import core.rules.Rule;
 import core.rules.TransactionalSelfInvocationRule;
@@ -595,6 +598,24 @@ class LinterEngineTest {
               .replace("// ADD INNER CODE", "OuterClass.this.helper.foo(); // Should NOT Violate");
       var violations = analyseWithRule(rule, nestedClassCode);
       assertNoViolation(violations);
+    }
+  }
+
+  @Nested
+  class EngineTests {
+    private final String emptyCatch = "class T { void m() { try { } catch (Exception e) { } } }";
+
+    @Test
+    void test_engine_runsOnlyInjectedRules() {
+      var engine = new LinterEngine(parser, List.of(new EmptyCatchRule()));
+      assertEquals(List.of(CATCH_CLAUSE_RULE_ID), getRuleId(engine.analyse(emptyCatch)));
+
+      assertNoViolation(new LinterEngine(parser, List.of()).analyse(emptyCatch));
+    }
+
+    @Test
+    void test_engine_throwsOnInvalidSyntax() {
+      assertThrows(IllegalJavaSyntaxException.class, () -> new LinterEngine().analyse("class {"));
     }
   }
 

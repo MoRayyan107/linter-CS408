@@ -58,12 +58,11 @@ public class EmptyCatchRule implements Rule {
    * @return a {@link Violation} object representing the empty catch clause violation
    */
   private Violation createCatchClauseViolation(CatchClause catches) {
-    return new Violation(
+    return violationAt(
+        catches,
         CATCH_CLAUSE_RULE_ID,
         "Catch clause has an empty body.",
         Severity.WARNING,
-        catches.getBegin().map(p -> p.line).orElse(-1),
-        catches.getBegin().map(p -> p.column).orElse(-1),
         "Add some code to the catch clause body.");
   }
 }

@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 public class codeAnalysis {
   private final LinterEngine linterEngine;
 
-  public codeAnalysis() {
-    this.linterEngine = new LinterEngine();
+  public codeAnalysis(LinterEngine linterEngine) {
+    this.linterEngine = linterEngine;
   }
 
   public List<Violation> sendAnalysisRequest(String sourceCode) {
