@@ -22,8 +22,9 @@ public class CodeSubmissionController {
   @PostMapping("/submit")
   public ResponseEntity<List<Violation>> submitCode(
       @Valid @RequestBody CodeSubmissionRequest request) {
-    // Placeholder for code submission logic
-    List<Violation> violations = codeAnalysis.sendAnalysisRequest(request.getSourceCode());
+    // parse and unknown-rule failures are mapped to 4xx by ApiExceptionHandler
+    List<Violation> violations =
+        codeAnalysis.sendAnalysisRequest(request.sourceCode(), request.selectedRules());
 
     return ResponseEntity.ok(violations);
   }

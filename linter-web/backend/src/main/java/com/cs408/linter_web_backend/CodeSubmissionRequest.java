@@ -1,31 +1,14 @@
 package com.cs408.linter_web_backend;
 
 import jakarta.validation.constraints.NotBlank;
+import java.util.Set;
 
-public class CodeSubmissionRequest {
-
-  public CodeSubmissionRequest(String language, String sourceCode) {
-    this.language = language;
-    this.sourceCode = sourceCode;
-  }
-
-  @NotBlank(message = "Language must not be blank")
-  private String language;
-
-  @NotBlank(message = "Source code must not be blank")
-  private String sourceCode;
-
-  // @NotBlank(message = "Selected rules must not be blank")
-  // private List<Rules> selectedRules; // this is in future when uses will select the rules they
-  // want to apply
-
-  public String getSourceCode() {
-    return this.sourceCode;
-  }
-
-  public String getLanguage() {
-    return this.language;
-  }
-
-  //  public List<Rules> getSelectedRules() { return this.selectedRules;}
-}
+/**
+ * Body of {@code POST /api/code-submission/submit}.
+ *
+ * @param selectedRules rule IDs to run; {@code null} (omitted) runs every rule
+ */
+public record CodeSubmissionRequest(
+    @NotBlank(message = "Language must not be blank") String language,
+    @NotBlank(message = "Source code must not be blank") String sourceCode,
+    Set<String> selectedRules) {}

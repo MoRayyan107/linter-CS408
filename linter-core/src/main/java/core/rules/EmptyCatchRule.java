@@ -14,6 +14,11 @@ import lombok.extern.slf4j.Slf4j;
 public class EmptyCatchRule implements Rule {
 
   @Override
+  public String ruleId() {
+    return CATCH_CLAUSE_RULE_ID;
+  }
+
+  @Override
   public List<Violation> check(CompilationUnit ast) {
     List<Violation> violations = new ArrayList<>();
 
@@ -60,7 +65,6 @@ public class EmptyCatchRule implements Rule {
   private Violation createCatchClauseViolation(CatchClause catches) {
     return violationAt(
         catches,
-        CATCH_CLAUSE_RULE_ID,
         "Catch clause has an empty body.",
         Severity.WARNING,
         "Add some code to the catch clause body.");

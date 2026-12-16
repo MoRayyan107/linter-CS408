@@ -20,14 +20,12 @@ import core.exception.IllegalJavaSyntaxException;
  */
 public class Parser {
 
-  private final JavaParser javaParser;
+  private final ParserConfiguration parserConfiguration;
 
   public Parser() {
-    ParserConfiguration parserConfiguration = new ParserConfiguration();
+    parserConfiguration = new ParserConfiguration();
     parserConfiguration.setSymbolResolver(
         new JavaSymbolSolver(new CombinedTypeSolver(new ReflectionTypeSolver())));
-
-    this.javaParser = new JavaParser(parserConfiguration);
   }
 
   /**
@@ -39,7 +37,8 @@ public class Parser {
    *     if parsing fails.
    */
   public ParseResult<CompilationUnit> parse(String sourceCode) {
-    var res = javaParser.parse(sourceCode);
+    // JavaParser is not thread-safe, so each call gets its own; the shared config is read-only
+    var res = new JavaParser(parserConfiguration).parse(sourceCode);
 
     if (!res.isSuccessful() || res.getResult().isEmpty()) {
       throw new IllegalJavaSyntaxException("Parsing failed with problems", res.getProblems());

@@ -22,11 +22,11 @@ class ViolationTest {
 
   @Test
   void testGetters() {
-    assertEquals("Test violation", violation.getRuleId());
-    assertEquals(7, violation.getLine());
-    assertEquals(8, violation.getColumn());
-    assertEquals("This is a test message", violation.getMessage());
-    assertEquals(Severity.WARNING, violation.getSeverity());
-    assertEquals("A recomended Suggestion", violation.getSuggestion());
+    assertEquals("Test violation", violation.ruleId());
+    assertEquals(7, violation.line());
+    assertEquals(8, violation.column());
+    assertEquals("This is a test message", violation.message());
+    assertEquals(Severity.WARNING, violation.severity());
+    assertEquals("A recomended Suggestion", violation.suggestion());
   }
 }

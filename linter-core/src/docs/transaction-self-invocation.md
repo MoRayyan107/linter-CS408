@@ -1,6 +1,6 @@
 # Transactional self-invocation
 
-**Status:** Rule specified. Receiver and annotation inspection have been verified. Method resolution and violation reporting are still to be implemented.
+**Status:** Implemented in `TransactionalSelfInvocationRule`, covered by `LinterEngineTest$TransactionalSelfInvocationTests`.
 
 ## Purpose
 
@@ -11,10 +11,10 @@ When a Spring service calls one of its own methods directly, the call bypasses S
 Report one warning at the call site when all three conditions hold:
 
 1. The call has no explicit receiver, as in `recover(ref)`, or uses plain `this`, as in `this.recover(ref)`.
-2. The call resolves to an instance method declared in the same class. If the method is overloaded, inspect the overload selected by the call.
+2. The call resolves to an instance method declared in the same class. If the method is overloaded, inspect the overload selected by the call. Without a symbol solver, overloads are narrowed by arity and by literal argument types (`"abc"`, `23`, `null`, ...); if more than one remains, the call is skipped.
 3. The selected method is directly annotated with `org.springframework.transaction.annotation.Transactional` or `jakarta.transaction.Transactional`.
 
-The caller may be annotated or unannotated. If the target method or annotation cannot be identified reliably, skip the call. Version 1 covers direct method annotations and excludes inherited methods, class-level annotations, and aliases for `this`.
+The caller may be annotated or unannotated. If the target method or annotation cannot be identified reliably, skip the call. Version 1 covers direct method annotations, plain `this`, and qualified `Outer.this` (resolved to the named enclosing type). An unqualified call inside an anonymous class body targets that body. It excludes inherited methods, class-level annotations, and unqualified calls that only resolve in an enclosing type.
 
 ## VaultGuard examples
 

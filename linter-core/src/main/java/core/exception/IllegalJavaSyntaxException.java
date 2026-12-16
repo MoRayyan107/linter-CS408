@@ -13,4 +13,8 @@ public class IllegalJavaSyntaxException extends RuntimeException {
     super(message);
     this.problems = problems;
   }
+
+  public List<Problem> getProblems() {
+    return problems;
+  }
 }
