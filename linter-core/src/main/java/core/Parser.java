@@ -7,6 +7,7 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.symbolsolver.JavaSymbolSolver;
 import com.github.javaparser.symbolsolver.resolution.typesolvers.CombinedTypeSolver;
 import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeSolver;
+import core.exception.IllegalJavaSyntaxException;
 
 /**
  * Parser class is where we will parse the code and return a list of violations the parser converts
@@ -19,14 +20,12 @@ import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeS
  */
 public class Parser {
 
-  private final JavaParser javaParser;
+  private final ParserConfiguration parserConfiguration;
 
   public Parser() {
-    ParserConfiguration parserConfiguration = new ParserConfiguration();
+    parserConfiguration = new ParserConfiguration();
     parserConfiguration.setSymbolResolver(
         new JavaSymbolSolver(new CombinedTypeSolver(new ReflectionTypeSolver())));
-
-    this.javaParser = new JavaParser(parserConfiguration);
   }
 
   /**
@@ -38,6 +37,13 @@ public class Parser {
    *     if parsing fails.
    */
   public ParseResult<CompilationUnit> parse(String sourceCode) {
-    return javaParser.parse(sourceCode);
+    // JavaParser is not thread-safe, so each call gets its own; the shared config is read-only
+    var res = new JavaParser(parserConfiguration).parse(sourceCode);
+
+    if (!res.isSuccessful() || res.getResult().isEmpty()) {
+      throw new IllegalJavaSyntaxException("Parsing failed with problems", res.getProblems());
+    }
+
+    return res;
   }
 }

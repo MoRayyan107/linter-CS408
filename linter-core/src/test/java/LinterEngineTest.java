@@ -1,14 +1,19 @@
 import static core.Constants.CATCH_CLAUSE_RULE_ID;
 import static core.Constants.TRANSACTIONAL_SELF_INVOCATION_RULE_ID;
-import static org.junit.Assert.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import core.LinterEngine;
 import core.Parser;
 import core.Violation;
+import core.exception.IllegalJavaSyntaxException;
+import core.exception.UnknownRuleException;
 import core.rules.EmptyCatchRule;
 import core.rules.Rule;
 import core.rules.TransactionalSelfInvocationRule;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -49,7 +54,7 @@ class LinterEngineTest {
       // should have a violation since there's no "ignore" or "ignored" variable name and the catch
       // block is empty
       assertEquals(1, violations.size());
-      assertEquals(5, violations.getFirst().getLine());
+      assertEquals(5, violations.getFirst().line());
       assertViolation(violations, CATCH_CLAUSE_RULE_ID);
     }
 
@@ -133,7 +138,7 @@ class LinterEngineTest {
       // should have two violations for the first two empty catch blocks
       assertEquals(2, violations.size());
       assertViolation(violations, CATCH_CLAUSE_RULE_ID);
-      assertEquals(List.of(5, 7), violations.stream().map(Violation::getLine).sorted().toList());
+      assertEquals(List.of(5, 7), violations.stream().map(Violation::line).sorted().toList());
     }
 
     @Test
@@ -159,6 +164,7 @@ class LinterEngineTest {
   class TransactionalSelfInvocationTests {
 
     private String sourceCode;
+    private String nestedClassCode;
     private final TransactionalSelfInvocationRule rule = new TransactionalSelfInvocationRule();
 
     @BeforeEach
@@ -172,8 +178,29 @@ class LinterEngineTest {
                 }
                 // ANNOTATION
                 void validate() {}
+
               }
               // EXTRA_TYPES
+              """;
+
+      nestedClassCode =
+          """
+                  import org.springframework.transaction.annotation.*;
+                  public class OuterClass {
+
+                    // OUTER ANNOTATION
+                    public void foo() {
+                      // ANY CALLS
+                    }
+
+                    class InnerClass {
+                      public void bar() {
+                        // ADD INNER CODE
+                      }
+
+                      // ADD INNER METHODS
+                    }
+                  }
               """;
     }
 
@@ -188,7 +215,7 @@ class LinterEngineTest {
 
       assertEquals(1, violations.size());
       assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
-      assertEquals(4, violations.getFirst().getLine());
+      assertEquals(4, violations.getFirst().line());
     }
 
     @Test
@@ -201,7 +228,7 @@ class LinterEngineTest {
 
       assertEquals(1, violations.size());
       assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
-      assertEquals(4, violations.getFirst().getLine());
+      assertEquals(4, violations.getFirst().line());
     }
 
     @Test
@@ -213,7 +240,7 @@ class LinterEngineTest {
 
       assertEquals(1, violations.size());
       assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
-      assertEquals(4, violations.getFirst().getLine());
+      assertEquals(4, violations.getFirst().line());
     }
 
     @Test
@@ -226,7 +253,7 @@ class LinterEngineTest {
 
       assertEquals(1, violations.size());
       assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
-      assertEquals(4, violations.getFirst().getLine());
+      assertEquals(4, violations.getFirst().line());
     }
 
     @Test
@@ -239,7 +266,7 @@ class LinterEngineTest {
 
       assertEquals(1, violations.size());
       assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
-      assertEquals(4, violations.getFirst().getLine());
+      assertEquals(4, violations.getFirst().line());
     }
 
     @Test
@@ -350,11 +377,310 @@ class LinterEngineTest {
       assertEquals(0, violations.size());
       assertNoViolation(violations);
     }
+
+    @Test
+    void test_rule_reportViolationForOverloadedMethods() {
+      int expectedViolationSize = 1;
+      String overloadedCode =
+          """
+              import org.springframework.transaction.annotation.*;
+              public class OrderService {
+
+                public void process() {
+                  validate(23);    // Should NOT Violate
+                  validate("abc"); // Should Violate
+                }
+
+                @Transactional
+                public void validate(String ref) {}
+
+                public void validate(int refNum) {}
+              }
+              """;
+
+      var violations = analyseWithRule(rule, overloadedCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(expectedViolationSize, violations.size());
+    }
+
+    @Test
+    void test_rule_ignoresThisCallInsideAnonymousClass() {
+      int expectedViolationSize = 0;
+      String anonymousClassCode =
+          """
+              import org.springframework.transaction.annotation.*;
+              public class OrderService {
+
+                public void process() {
+                  Runnable r = new Runnable() {
+                    @Override
+                    public void run() {
+                      validate(); // Should NOT Violate
+                    }
+
+                    private void validate() {
+                        System.out.println("Inside anonymous class");
+                    }
+                  };
+                  r.run();
+                }
+
+                @Transactional
+                public void validate() {}
+              }
+              """;
+
+      var violations = analyseWithRule(rule, anonymousClassCode);
+      assertEquals(expectedViolationSize, violations.size());
+      assertNoViolation(violations);
+    }
+
+    @Test
+    void test_rule_reportsOuterThisCallFromInnerClass() {
+      int violationsExpected = 1;
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace("// ADD INNER CODE", "OuterClass.this.foo(); // Should Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(violationsExpected, violations.size());
+    }
+
+    @Test
+    void test_innerHasNonTransactionalFoo_outerTransactional_flags() {
+      int violationsExpected = 1;
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace("// ADD INNER CODE", "OuterClass.this.foo(); // Should Violate")
+              .replace("// ADD INNER METHODS", "public void foo() {} ");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(violationsExpected, violations.size());
+    }
+
+    @Test
+    void test_innerHasTransactionalFoo_outerNotTransactional_noFlag() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// ADD INNER CODE", "OuterClass.this.foo(); // Should NOT Violate")
+              .replace("// ADD INNER METHODS", "@Transactional public void foo() {}");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertNoViolation(violations);
+    }
+
+    @Test
+    void test_lambdaInInner_outerThis_flags() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace(
+                  "// ADD INNER CODE",
+                  "Runnable r = () -> OuterClass.this.foo(); // Should Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_anonymousClassInInner_outerThis_flags() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace(
+                  "// ADD INNER CODE",
+                  "new Runnable() { public void run() { OuterClass.this.foo(); } }; // Should"
+                      + " Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_localClass_outerThis_flags() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace(
+                  "// ANY CALLS",
+                  "class Local { void run() { OuterClass.this.foo(); } } // Should Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_twoLevelNesting_outerThis_flags() {
+      String code =
+          """
+          import org.springframework.transaction.annotation.*;
+          public class OuterClass {
+            @Transactional
+            public void foo() {}
+
+            class Mid {
+              class Inner {
+                void bar() { OuterClass.this.foo(); } // Should Violate
+              }
+            }
+          }
+          """;
+      var violations = analyseWithRule(rule, code);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_twoLevelNesting_midThis_flags() {
+      String code =
+          """
+          import org.springframework.transaction.annotation.*;
+          public class OuterClass {
+            class Mid {
+              @Transactional
+              public void foo() {}
+
+              class Inner {
+                void bar() { Mid.this.foo(); } // Should Violate
+              }
+            }
+          }
+          """;
+      var violations = analyseWithRule(rule, code);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_outerThisFromInner_outerNotTransactional_noFlag() {
+      nestedClassCode =
+          nestedClassCode.replace(
+              "// ADD INNER CODE", "OuterClass.this.foo(); // Should NOT Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertNoViolation(violations);
+    }
+
+    @Test
+    void test_outerThisDirectlyInOuter_flags() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace("// ANY CALLS", "OuterClass.this.foo(); // Should Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertViolation(violations, TRANSACTIONAL_SELF_INVOCATION_RULE_ID);
+      assertEquals(1, violations.size());
+    }
+
+    @Test
+    void test_outerThisFromInner_arityMismatch_noFlag() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional public void foo(int x) {}")
+              .replace("// ADD INNER CODE", "OuterClass.this.foo(); // Should NOT Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertNoViolation(violations);
+    }
+
+    @Test
+    void test_outerThisFieldReceiver_noFlag() {
+      nestedClassCode =
+          nestedClassCode
+              .replace("// OUTER ANNOTATION", "@Transactional")
+              .replace("// ADD INNER CODE", "OuterClass.this.helper.foo(); // Should NOT Violate");
+      var violations = analyseWithRule(rule, nestedClassCode);
+      assertNoViolation(violations);
+    }
+
+    @Test
+    void test_rule_skipsAmbiguousOverloadWithNonLiteralArgument() {
+      String code =
+          """
+          import org.springframework.transaction.annotation.*;
+          public class OrderService {
+            public void process(Object x) { validate(x); } // Should NOT Violate: ambiguous
+            @Transactional public void validate(String ref) {}
+            public void validate(Integer refNum) {}
+          }
+          """;
+      assertNoViolation(analyseWithRule(rule, code));
+    }
+
+    @Test
+    void test_rule_nullLiteralRulesOutPrimitiveOverload() {
+      String code =
+          """
+          import org.springframework.transaction.annotation.*;
+          public class OrderService {
+            public void process() { validate(null); } // Should Violate
+            @Transactional public void validate(String ref) {}
+            public void validate(int refNum) {}
+          }
+          """;
+      assertEquals(1, analyseWithRule(rule, code).size());
+    }
+
+    @Test
+    void test_rule_callInAnonymousClassConstructorArgsTargetsOuter() {
+      String code =
+          """
+          import org.springframework.transaction.annotation.*;
+          public class OrderService {
+            public void process() {
+              new Thread(name()) { private String name() { return "x"; } }; // Should Violate
+            }
+            @Transactional public String name() { return "t"; }
+          }
+          """;
+      assertEquals(1, analyseWithRule(rule, code).size());
+    }
+  }
+
+  @Nested
+  class EngineTests {
+    private final String emptyCatch = "class T { void m() { try { } catch (Exception e) { } } }";
+
+    @Test
+    void test_engine_runsOnlyInjectedRules() {
+      var engine = new LinterEngine(parser, List.of(new EmptyCatchRule()));
+      assertEquals(List.of(CATCH_CLAUSE_RULE_ID), getRuleId(engine.analyse(emptyCatch)));
+
+      assertNoViolation(new LinterEngine(parser, List.of()).analyse(emptyCatch));
+    }
+
+    @Test
+    void test_engine_throwsOnInvalidSyntax() {
+      assertThrows(IllegalJavaSyntaxException.class, () -> new LinterEngine().analyse("class {"));
+    }
+
+    @Test
+    void test_engine_runsOnlySelectedRuleIds() {
+      var engine = new LinterEngine();
+      assertEquals(
+          List.of(CATCH_CLAUSE_RULE_ID),
+          getRuleId(engine.analyse(emptyCatch, Set.of(CATCH_CLAUSE_RULE_ID))));
+      assertNoViolation(engine.analyse(emptyCatch, Set.of(TRANSACTIONAL_SELF_INVOCATION_RULE_ID)));
+    }
+
+    @Test
+    void test_engine_rejectsUnknownRuleIdBeforeParsing() {
+      var e =
+          assertThrows(
+              UnknownRuleException.class,
+              () -> new LinterEngine().analyse("not java", Set.of("NOPE", CATCH_CLAUSE_RULE_ID)));
+      assertEquals(Set.of("NOPE"), e.getUnknownRules());
+    }
+
+    @Test
+    void test_engine_rejectsDuplicateRuleIds() {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new LinterEngine(parser, List.of(new EmptyCatchRule(), new EmptyCatchRule())));
+    }
   }
 
   private void assertViolation(List<Violation> violations, String expectedViolation) {
-    boolean isViolation =
-        violations.stream().anyMatch(v -> v.getRuleId().equals(expectedViolation));
+    boolean isViolation = violations.stream().anyMatch(v -> v.ruleId().equals(expectedViolation));
     assertTrue(isViolation);
   }
 
@@ -363,7 +689,7 @@ class LinterEngineTest {
   }
 
   private List<String> getRuleId(List<Violation> violations) {
-    return violations.stream().map(Violation::getRuleId).toList();
+    return violations.stream().map(Violation::ruleId).toList();
   }
 
   private List<Violation> analyseWithRule(Rule ruleUsage, String sourceCode) {
