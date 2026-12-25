@@ -3,9 +3,7 @@ import { Group, Panel, Separator } from 'react-resizable-panels'
 import {Editor} from "@monaco-editor/react";
 import './index.css';
 
-export default function App() {
-
-  const DEFAULT_CODE = `public class Test {
+const DEFAULT_CODE = `public class Test {
   
   public static void main(String[] args) {
     System.out.println("Hello, World!");
@@ -13,83 +11,128 @@ export default function App() {
   
 }`;
 
-  const [loading, setLoading] =  useState(false);
+export default function App() {
+
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [latencyMs, setLatencyMs] = useState(null);
   const [code, setCode] = useState(DEFAULT_CODE);
-  const [cursorPos, setCursorPos] = useState({ line: 1, column: 1 });
+  const [cursorPos, setCursorPos] = useState({line: 1, column: 1});
   const editorRef = useRef(null);
 
+  async function analyzeCode() {
+    if (loading) return;
+
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    const startTime = performance.now();
+
+    try{
+      const response = await fetch('/api/code-submission/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ language: 'java', sourceCode: code }),
+      });
+
+      const data = await response.json();
+      setResult(data);
+
+      if (!response.ok)
+        setError({status: response.status, ...data});
+
+    }
+    catch(error){
+        setError({status: 'Network Error', message: error.message});
+    }
+    finally {
+        setLoading(false);
+        setLatencyMs(Math.round(performance.now() - startTime));
+    }
+  }
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col">
-      <header className="h-14 px-5 shrink-0 flex items-center justify-between bg-surface border-b border-hairline">
-        {/* Left side of the header */}
-        <div className="flex items-center gap-2.5">
-          <span className="font-mono text-sm text-zinc-300">{'</>'}</span>
-          <h1 className="font-semibold text-sm tracking-tight text-zinc-100">Java AST Linter Web</h1>
-          <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-500">v1.0.0</span>
-        </div>
+      <div className="h-screen w-screen overflow-hidden flex flex-col">
+        <header className="h-14 px-5 shrink-0 flex items-center justify-between bg-surface border-b border-hairline">
+          {/* Left side of the header */}
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-sm text-zinc-300">{'</>'}</span>
+            <h1 className="font-semibold text-sm tracking-tight text-zinc-100">Java AST Linter Web</h1>
+            <span
+                className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-500">v1.0.0</span>
+          </div>
 
-        {/* Right side of the header */}
-        <div className="flex items-center gap-2.5">
-          <button
-              type="button"
-              className="h-8 px-3 rounded-md text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-white/5 transition-colors cursor-pointer"
-          >
-            Active Rules
-          </button>
+          {/* Right side of the header */}
+          <div className="flex items-center gap-2.5">
+            <button
+                type="button"
+                className="h-8 px-3 rounded-md text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              Active Rules
+            </button>
 
-          <select
-              aria-label="Load Sample"
-              defaultValue=""
-              className="h-8 px-2.5 rounded-md text-xs font-medium bg-white/5 border border-white/10 text-zinc-300 hover:border-white/20 focus:outline-none transition-colors cursor-pointer"
-          >
-            <option value="" disabled className="bg-surface text-zinc-400">
-              Load Sample
-            </option>
-            <option value="empty-catch" className="bg-surface text-zinc-200">
-              Empty catch
-            </option>
-            <option value="tx-self" className="bg-surface text-zinc-200">
-              Transactional self-invocation
-            </option>
-          </select>
+            <select
+                aria-label="Load Sample"
+                defaultValue=""
+                className="h-8 px-2.5 rounded-md text-xs font-medium bg-white/5 border border-white/10 text-zinc-300 hover:border-white/20 focus:outline-none transition-colors cursor-pointer"
+            >
+              <option value="" disabled className="bg-surface text-zinc-400">
+                Load Sample
+              </option>
+              <option value="empty-catch" className="bg-surface text-zinc-200">
+                Empty catch
+              </option>
+              <option value="tx-self" className="bg-surface text-zinc-200">
+                Transactional self-invocation
+              </option>
+            </select>
 
-          {/* 6. Analyze btn also detect keypresses */}
-          <button
-              type="button"
-              disabled={loading}
-              className="h-8 px-3.5 rounded-md text-xs font-semibold bg-zinc-100 text-zinc-950 hover:bg-white flex cursor-pointer disabled:cursor-not-allowed items-center gap-2 transition-colors disabled:opacity-60 disabled:bg-gray-600"
-          >
-            <span>{loading ? 'Analyzing...' : 'Analyze'}</span>
-            <kbd className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-950/10 text-zinc-700">
-              Ctrl ↵
-            </kbd>
-          </button>
-        </div>
-      </header>
+            {/* Analyze btn also detect keypresses */}
+            <button
+                type="button"
+                disabled={loading}
+                onClick={analyzeCode}
+                className="h-8 px-3.5 rounded-md text-xs font-semibold bg-zinc-100 text-zinc-950 hover:bg-white flex cursor-pointer disabled:cursor-not-allowed items-center gap-2 transition-colors disabled:opacity-60 disabled:bg-gray-600"
+            >
+              <span>{loading ? 'Analyzing...' : 'Analyze'}</span>
+              <kbd className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-950/10 text-zinc-700">
+                Ctrl ↵
+              </kbd>
+            </button>
+          </div>
+        </header>
 
-      {/* Main section where user adds teh code to inspect and has a result on right hand side (Basically like Leetcode) */}
-      <main className="flex-1 flex min-h-0">
+        {/* Main section where user adds teh code to inspect and has a result on right hand side (Basically like Leetcode) */}
+        <main className="flex-1 flex min-h-0">
 
-        <Group orientation='horizontal' className="flex-1">
-          <Panel defaultSize="58" minSize="25" className="bg-canvas flex flex-col min-h-0 min-w-0">
+          <Group orientation='horizontal' className="flex-1">
+            <Panel defaultSize="58" minSize="25" className="bg-canvas flex flex-col min-h-0 min-w-0">
 
-            {/* Tab bar with file name and a reset code btn */}
-            <div className="h-9 px-3 border-b border-hairline flex items-center justify-between shrink-0">
-              <span className="text-xs font-medium text-zinc-400 font-mono">Main.java</span>
+              {/* Tab bar with file name and a reset code btn */}
+              <div className="h-9 px-3 border-b bg-surface border-hairline flex items-center justify-between shrink-0">
+                <span className="text-xs font-medium text-zinc-400 font-mono">Main.java</span>
 
-              {/* holds teh line and col plus the reset button */}
-              <div>
-                <span className="text-xs text-zinc-400">Ln: {cursorPos.line} Col: {cursorPos.column}</span>
-                <button
-                    className="h-8 px-3 rounded-md text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-white/5 transition-colors cursor-pointer"
-                    onClick={() => setCode(DEFAULT_CODE)}
-                >
-                  Reset Code
-                </button>
+                {/* holds the line and col plus the reset button */}
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-zinc-400 font-mono tabular-nums">Ln: {cursorPos.line} Col: {cursorPos.column}</span>
+                  <button
+                      type="button"
+                      className="rounded-md text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/5 transition-colors cursor-pointer"
+                      onClick={() => setCode(DEFAULT_CODE)}
+                  >
+                    Reset Code
+                  </button>
+                </div>
+                {/* ends the line and col plus the reset button */}
               </div>
-            </div>
-            <div className="flex-1 min-h-0 min-w-0">
-              <Editor
+              {/* Tab bar ends here */}
+
+              {/* Editor component from monaco editor */}
+              <div className="flex-1 min-h-0 min-w-0">
+                <Editor
                     height="100%"
                     defaultLanguage="java"
                     value={code}
@@ -97,8 +140,8 @@ export default function App() {
                     theme="linter-dark"
                     options={{
                       fontFamily: 'JetBrains Mono, monospace',
-                      fontSize: 14,
-                      minimap: { enabled: true },
+                      fontSize: 13,
+                      minimap: {enabled: true},
                       scrollBeyondLastLine: false,
                       automaticLayout: true
                     }}
@@ -109,21 +152,28 @@ export default function App() {
                       },
                     })}
                     onMount={(editor) => {
-                        editorRef.current = editor;
-                        editor.onDidChangeCursorPosition((e) => {
-                          setCursorPos({ line: e.position.lineNumber, column: e.position.column });
-                        });
+                      editorRef.current = editor;
+                      editor.onDidChangeCursorPosition((e) => {
+                        setCursorPos({line: e.position.lineNumber, column: e.position.column});
+                      });
                     }}
-              />
-            </div>
-          </Panel>
-          <Separator className="w-1 bg-hairline cursor-col-resize transition-colors data-[separator=hover]:bg-blue-500/60 data-[separator=active]:bg-blue-500/60 data-[separator=focus]:bg-blue-500/60" />
-          <Panel defaultSize="42" minSize="25" className="bg-panel flex flex-col min-h-0">
-            <p>Diagnostics</p>
-          </Panel>
-        </Group>
+                />
+              </div>
+              {/* Editor component ends here */}
 
-      </main>
-    </div>
+            </Panel>
+
+            <Separator
+                className="w-1 bg-hairline cursor-col-resize transition-colors data-[separator=hover]:bg-blue-500/60 data-[separator=active]:bg-blue-500/60 data-[separator=focus]:bg-blue-500/60"/>
+
+            <Panel defaultSize="42" minSize="25" className="bg-panel flex flex-col min-h-0">
+              <pre className="p-4 text-xs overflow-auto">{JSON.stringify({ latencyMs, error, result }, null, 2)}</pre>
+            </Panel>
+
+          </Group>
+        </main>
+
+      {/* Main container ends here */}
+      </div>
   )
 }
