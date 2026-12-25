@@ -7,7 +7,6 @@
 ### Ignore all .iml files
 *.iml
 
-
 ## do not include the copilot instructions
 copilot-instructions.md
 
@@ -26,3 +25,6 @@ CLAUDE.md
 Fixes.md
 docs/rule-cases.md
 Additions.md
+
+# backend local config
+linter-web/backend/src/main/resources/application.yml

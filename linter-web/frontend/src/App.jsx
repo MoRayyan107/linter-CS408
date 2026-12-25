@@ -1,8 +1,22 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
+import { Group, Panel, Separator } from 'react-resizable-panels'
+import {Editor} from "@monaco-editor/react";
 import './index.css';
 
 export default function App() {
+
+  const DEFAULT_CODE = `public class Test {
+  
+  public static void main(String[] args) {
+    System.out.println("Hello, World!");
+  }
+  
+}`;
+
   const [loading, setLoading] =  useState(false);
+  const [code, setCode] = useState(DEFAULT_CODE);
+  const [cursorPos, setCursorPos] = useState({ line: 1, column: 1 });
+  const editorRef = useRef(null);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col">
@@ -52,7 +66,64 @@ export default function App() {
           </button>
         </div>
       </header>
-      <main className="flex-1 flex min-h-0">…</main>
+
+      {/* Main section where user adds teh code to inspect and has a result on right hand side (Basically like Leetcode) */}
+      <main className="flex-1 flex min-h-0">
+
+        <Group orientation='horizontal' className="flex-1">
+          <Panel defaultSize="58" minSize="25" className="bg-canvas flex flex-col min-h-0 min-w-0">
+
+            {/* Tab bar with file name and a reset code btn */}
+            <div className="h-9 px-3 border-b border-hairline flex items-center justify-between shrink-0">
+              <span className="text-xs font-medium text-zinc-400 font-mono">Main.java</span>
+
+              {/* holds teh line and col plus the reset button */}
+              <div>
+                <span className="text-xs text-zinc-400">Ln: {cursorPos.line} Col: {cursorPos.column}</span>
+                <button
+                    className="h-8 px-3 rounded-md text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-white/5 transition-colors cursor-pointer"
+                    onClick={() => setCode(DEFAULT_CODE)}
+                >
+                  Reset Code
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 min-w-0">
+              <Editor
+                    height="100%"
+                    defaultLanguage="java"
+                    value={code}
+                    onChange={(value) => setCode(value ?? '')}
+                    theme="linter-dark"
+                    options={{
+                      fontFamily: 'JetBrains Mono, monospace',
+                      fontSize: 14,
+                      minimap: { enabled: true },
+                      scrollBeyondLastLine: false,
+                      automaticLayout: true
+                    }}
+                    beforeMount={(monaco) => monaco.editor.defineTheme('linter-dark', {
+                      base: 'vs-dark', inherit: true, rules: [],
+                      colors: {
+                        'editor.background': '#090C10'
+                      },
+                    })}
+                    onMount={(editor) => {
+                        editorRef.current = editor;
+                        editor.onDidChangeCursorPosition((e) => {
+                          setCursorPos({ line: e.position.lineNumber, column: e.position.column });
+                        });
+                    }}
+              />
+            </div>
+          </Panel>
+          <Separator className="w-1 bg-hairline cursor-col-resize transition-colors data-[separator=hover]:bg-blue-500/60 data-[separator=active]:bg-blue-500/60 data-[separator=focus]:bg-blue-500/60" />
+          <Panel defaultSize="42" minSize="25" className="bg-panel flex flex-col min-h-0">
+            <p>Diagnostics</p>
+          </Panel>
+        </Group>
+
+      </main>
     </div>
   )
 }
