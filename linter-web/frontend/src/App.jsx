@@ -19,7 +19,9 @@ export default function App() {
   const [latencyMs, setLatencyMs] = useState(null);
   const [code, setCode] = useState(DEFAULT_CODE);
   const [cursorPos, setCursorPos] = useState({line: 1, column: 1});
-  const editorRef = useRef(null);
+  const [tab, setTab] = useState('diagnostics'); // 'diagnostics' or 'violations' (raw JSON output)
+  const editorRef = useRef(null);  // Holds the instance of editor
+  const analyserRef = useRef(null); // Holds the reference to the analyzeCode function
 
   async function analyzeCode() {
     if (loading) return;
@@ -53,6 +55,23 @@ export default function App() {
         setLatencyMs(Math.round(performance.now() - startTime));
     }
   }
+
+  {/* status = {badge: color of the status badge, text: text to display in the status badge} */}
+  let status = null;
+  if (error?.status === 422)
+    status = {badge: 'bg-parse', text: 'Parsing Error'};
+  else if (error)
+    status = {badge: 'bg-error', text: 'Request failed'};
+  else if (Array.isArray(result) && result.length > 0) {
+    const count = result.length;
+    status = {badge: 'bg-error', text: `${count} ${count > 1 ? 'violations' : 'violation'} found`};
+  }
+  else if (Array.isArray(result))
+    status = {badge: 'bg-ok', text: 'No violations found'};
+
+
+  // Store the code analysis function in a ref so it can be called from the editor's keybinding
+  analyserRef.current = analyzeCode;
 
   return (
       <div className="h-screen w-screen overflow-hidden flex flex-col">
@@ -151,8 +170,9 @@ export default function App() {
                         'editor.background': '#090C10'
                       },
                     })}
-                    onMount={(editor) => {
+                    onMount={(editor, monaco) => {
                       editorRef.current = editor;
+                      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => analyserRef.current());
                       editor.onDidChangeCursorPosition((e) => {
                         setCursorPos({line: e.position.lineNumber, column: e.position.column});
                       });
@@ -166,8 +186,57 @@ export default function App() {
             <Separator
                 className="w-1 bg-hairline cursor-col-resize transition-colors data-[separator=hover]:bg-blue-500/60 data-[separator=active]:bg-blue-500/60 data-[separator=focus]:bg-blue-500/60"/>
 
+            {/* Right panel that shows the result of the analysis */}
             <Panel defaultSize="42" minSize="25" className="bg-panel flex flex-col min-h-0">
-              <pre className="p-4 text-xs overflow-auto">{JSON.stringify({ latencyMs, error, result }, null, 2)}</pre>
+              {/* Tab bar with result and error tabs */}
+              <div className={"h-10 px-3 border-b bg-surface border-hairline flex items-center justify-between shrink-0"}>
+
+                {/* Latency and other information */}
+                <div className={"px-3 py-2 border-b bg-surface border-hairline flex items-center justify-between shrink-0 gap-2"}>
+                  {status !== null && (
+                      <span className={`text-xs font-mono px-2 py-0.5 rounded-full ${status.badge} text-zinc-100`}>
+                    {status.text}
+                  </span>
+                  )}
+
+                  {latencyMs !== null && (
+                      <span className="text-xs font-mono text-zinc-400">
+                    {`Latency: ${latencyMs} ms • AST`}
+                  </span>
+                  )}
+                </div>
+
+                <div className="flex h-full gap-2">
+                  <button type="button"
+                          className = {`h-full px-3 rounded-t-md text-xs font-medium border-b-2 hover:bg-white/5 transition-colors cursor-pointer 
+                            ${tab === 'diagnostics' ? 'text-zinc-100 border-blue-500' : 'text-zinc-500 border-transparent hover:text-zinc-300'}`}
+                          onClick={() => setTab('diagnostics')}
+                  >
+                    Diagnostics
+                  </button>
+
+                  <button type="button"
+                          className = {`h-full px-3 rounded-t-md text-xs font-medium border-b-2 hover:bg-white/5 transition-colors cursor-pointer 
+                              ${tab === 'json' ? 'text-zinc-100 border-blue-500' : 'text-zinc-500 border-transparent hover:text-zinc-300'}`}
+                          onClick={() => setTab('json')}
+                  >
+                    Raw JSON
+                  </button>
+                </div>
+              </div>
+
+
+              {/* Output area where the result of the analysis is displayed */}
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-3 p-4">
+                {
+                  tab === 'json' ? (
+                  <pre className="text-xs font-mono text-zinc-300 whitespace-pre">
+                    {JSON.stringify(result ?? error, null, 2)}
+                  </pre> ) : (
+                    <p className="text-xs text-zinc-500">Coming Up</p>
+                  )
+                }
+              </div>
             </Panel>
 
           </Group>
