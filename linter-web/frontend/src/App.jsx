@@ -11,6 +11,12 @@ const DEFAULT_CODE = `public class Test {
   
 }`;
 
+const SEVERITY_COLORS = {
+  ERROR: 'border-l-error',
+  WARNING: 'border-l-warning',
+  INFO: 'border-l-blue-500'
+}
+
 export default function App() {
 
   const [loading, setLoading] = useState(false);
@@ -56,8 +62,9 @@ export default function App() {
     }
   }
 
-  {/* status = {badge: color of the status badge, text: text to display in the status badge} */}
+  // status = {badge: color of the status badge, text: text to display in the status badge}
   let status = null;
+  const violations = Array.isArray(result) ? result : [];
   if (error?.status === 422)
     status = {badge: 'bg-parse', text: 'Parsing Error'};
   else if (error)
@@ -233,7 +240,17 @@ export default function App() {
                   <pre className="text-xs font-mono text-zinc-300 whitespace-pre">
                     {JSON.stringify(result ?? error, null, 2)}
                   </pre> ) : (
-                    <p className="text-xs text-zinc-500">Coming Up</p>
+                    <>
+                      {violations.map((v) => (
+                          <div key={`${v.ruleId}-${v.line}-${v.column}`} className={`border-l-4 pl-2 text-xs ${SEVERITY_COLORS[v.severity]}`}>
+                            <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
+                            <br/>
+                            <span className="text-xs text-zinc-400">{v.suggestion}</span>
+                            <br/>
+                            <span className="text-zinc-400 font-mono text-[10px]">Line: {v.line}, Column: {v.column}</span>
+                          </div>
+                      ))}
+                    </>
                   )
                 }
               </div>
