@@ -1,122 +1,314 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import React, {useEffect, useRef, useState} from 'react';
+import { Group, Panel, Separator } from 'react-resizable-panels'
+import {Editor} from "@monaco-editor/react";
+import './index.css';
 
-function App() {
-  const [count, setCount] = useState(0)
+const DEFAULT_CODE = `public class Test {
+  
+  public static void main(String[] args) {
+    System.out.println("Hello, World!");
+  }
+  
+}`;
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+const SEVERITY_COLORS = {
+  ERROR: 'border-l-error',
+  WARNING: 'border-l-warning',
+  INFO: 'border-l-blue-500'
 }
 
-export default App
+function DiagnosticPanel({result, error, violations}) {
+
+  if (error?.status === 422) {
+    return (
+        <div className="p-4 rounded-lg border border-violet-500/30 bg-violet-500/10 text-xs space-y-2">
+          <p className="font-semibold text-violet-300">Couldn't build the AST</p>
+          {// display the error detail if available, otherwise display the error message
+              <p className="text-zinc-300">{error.detail}</p>
+          }
+          {// display the parse errors if available
+            Array.isArray(error.parseErrors) && error.parseErrors.length > 0 && (
+              <ul className="list-disc pl-4 space-y-1 font-mono text-violet-200/90">
+                {error.parseErrors.map((err, index) => (
+                    <li key={index}>{typeof err === 'string' ? err : JSON.stringify(err)}</li>
+                ))}
+              </ul>
+            )}
+        </div>
+    );
+  }
+  if (error) {
+    return (
+        <div className="p-4 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-300">
+          <p className="font-semibold">Request failed</p>
+          <p className="text-zinc-300">{error.detail ?? error.message}</p>
+        </div>
+    );
+  }
+  if (Array.isArray(result) && result.length === 0) {
+    return (
+        <div className="p-4 rounded-lg border border-green-500/30 bg-green-500/10 text-xs text-green-300">
+          <p className="font-semibold">No violations found</p>
+          <p className="text-zinc-300">The code passed all the linting rules.</p>
+        </div>
+    );
+  }
+  if (violations.length > 0) {
+    return (
+        violations.map((v) => (
+              <div key={`${v.ruleId}-${v.line}-${v.column}`} className={`border-l-4 pl-2 text-xs ${SEVERITY_COLORS[v.severity]}`}>
+                <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
+                <br/>
+                <span className="text-xs text-zinc-400">{v.suggestion}</span>
+                <br/>
+                <span className="text-zinc-400 font-mono text-[10px]">Line: {v.line}, Column: {v.column}</span>
+              </div>
+          ))
+    );
+  }
+
+  return (
+      <div className="h-full flex items-center justify-center text-center py-12">
+        <p className="text-zinc-400 font-mono">Press the "Analyze" button or use Ctrl+Enter to analyze the code.</p>
+      </div>
+  );
+}
+
+export default function App() {
+
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [latencyMs, setLatencyMs] = useState(null);
+  const [code, setCode] = useState(DEFAULT_CODE);
+  const [cursorPos, setCursorPos] = useState({line: 1, column: 1});
+  const [tab, setTab] = useState('diagnostics'); // 'diagnostics' or 'violations' (raw JSON output)
+  const editorRef = useRef(null);  // Holds the instance of editor
+  const analyserRef = useRef(null); // Holds the reference to the analyzeCode function
+
+  async function analyzeCode() {
+    if (loading) return;
+
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    const startTime = performance.now();
+
+    try{
+      const response = await fetch('/api/code-submission/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ language: 'java', sourceCode: code }),
+      });
+
+      const data = await response.json();
+      setResult(data);
+
+      if (!response.ok)
+        setError({status: response.status, ...data});
+
+    }
+    catch(error){
+        setError({status: 'Network Error', message: error.message});
+    }
+    finally {
+        setLoading(false);
+        setLatencyMs(Math.round(performance.now() - startTime));
+    }
+  }
+
+  // status = {badge: color of the status badge, text: text to display in the status badge}
+  let status = null;
+  const violations = Array.isArray(result) ? result : [];
+  if (error?.status === 422)
+    status = {badge: 'bg-parse/15 text-parse ring-1 ring-parse/30', text: 'Parsing Error'};
+  else if (error)
+    status = {badge: 'bg-error/15 text-error ring-1 ring-error/30', text: 'Request failed'};
+  else if (Array.isArray(result) && result.length > 0) {
+    const count = result.length;
+    status = {badge: 'bg-error/15 text-error ring-1 ring-error/30', text: `${count} ${count > 1 ? 'violations' : 'violation'} found`};
+  }
+  else if (Array.isArray(result))
+    status = {badge: 'bg-ok/15 text-ok ring-1 ring-ok/30', text: 'No violations found'};
+
+
+  // Store the code analysis function in a ref so it can be called from the editor's keybinding
+  useEffect(() => {
+    analyserRef.current = analyzeCode;
+  });
+
+  return (
+      <div className="h-screen w-screen overflow-hidden flex flex-col">
+        <header className="h-14 px-5 shrink-0 flex items-center justify-between bg-surface border-b border-hairline">
+          {/* Left side of the header */}
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-sm text-zinc-300">{'</>'}</span>
+            <h1 className="font-semibold text-sm tracking-tight text-zinc-100">Java AST Linter Web</h1>
+            <span
+                className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-500">v1.0.0</span>
+          </div>
+
+          {/* Right side of the header */}
+          <div className="flex items-center gap-2.5">
+            <button
+                type="button"
+                className="h-8 px-3 rounded-md text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              Active Rules
+            </button>
+
+            <select
+                aria-label="Load Sample"
+                defaultValue=""
+                className="h-8 px-2.5 rounded-md text-xs font-medium bg-white/5 border border-white/10 text-zinc-300 hover:border-white/20 focus:outline-none transition-colors cursor-pointer"
+            >
+              <option value="" disabled className="bg-surface text-zinc-400">
+                Load Sample
+              </option>
+              <option value="empty-catch" className="bg-surface text-zinc-200">
+                Empty catch
+              </option>
+              <option value="tx-self" className="bg-surface text-zinc-200">
+                Transactional self-invocation
+              </option>
+            </select>
+
+            {/* Analyze btn also detect keypresses */}
+            <button
+                type="button"
+                disabled={loading}
+                onClick={analyzeCode}
+                className="h-8 px-3.5 rounded-md text-xs font-semibold bg-zinc-100 text-zinc-950 hover:bg-white flex cursor-pointer disabled:cursor-not-allowed items-center gap-2 transition-colors disabled:opacity-60 disabled:bg-gray-600"
+            >
+              <span>{loading ? 'Analyzing...' : 'Analyze'}</span>
+              <kbd className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-950/10 text-zinc-700">
+                Ctrl ↵
+              </kbd>
+            </button>
+          </div>
+        </header>
+
+        {/* Main section where user adds teh code to inspect and has a result on right hand side (Basically like Leetcode) */}
+        <main className="flex-1 flex min-h-0">
+
+          <Group orientation='horizontal' className="flex-1">
+            <Panel defaultSize="58" minSize="25" className="bg-canvas flex flex-col min-h-0 min-w-0">
+
+              {/* Tab bar with file name and a reset code btn */}
+              <div className="h-9 px-3 border-b bg-surface border-hairline flex items-center justify-between shrink-0">
+                <span className="text-xs font-medium text-zinc-400 font-mono">Main.java</span>
+
+                {/* holds the line and col plus the reset button */}
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-zinc-400 font-mono tabular-nums">Ln: {cursorPos.line} Col: {cursorPos.column}</span>
+                  <button
+                      type="button"
+                      className="rounded-md text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/5 transition-colors cursor-pointer"
+                      onClick={() => setCode(DEFAULT_CODE)}
+                  >
+                    Reset Code
+                  </button>
+                </div>
+                {/* ends the line and col plus the reset button */}
+              </div>
+              {/* Tab bar ends here */}
+
+              {/* Editor component from monaco editor */}
+              <div className="flex-1 min-h-0 min-w-0">
+                <Editor
+                    height="100%"
+                    defaultLanguage="java"
+                    value={code}
+                    onChange={(value) => setCode(value ?? '')}
+                    theme="linter-dark"
+                    options={{
+                      fontFamily: 'JetBrains Mono, monospace',
+                      fontSize: 13,
+                      minimap: {enabled: true},
+                      scrollBeyondLastLine: false,
+                      automaticLayout: true
+                    }}
+                    beforeMount={(monaco) => monaco.editor.defineTheme('linter-dark', {
+                      base: 'vs-dark', inherit: true, rules: [],
+                      colors: {
+                        'editor.background': '#090C10'
+                      },
+                    })}
+                    onMount={(editor, monaco) => {
+                      editorRef.current = editor;
+                      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => analyserRef.current());
+                      editor.onDidChangeCursorPosition((e) => {
+                        setCursorPos({line: e.position.lineNumber, column: e.position.column});
+                      });
+                    }}
+                />
+              </div>
+              {/* Editor component ends here */}
+
+            </Panel>
+
+            <Separator
+                className="w-1 bg-hairline cursor-col-resize transition-colors data-[separator=hover]:bg-blue-500/60 data-[separator=active]:bg-blue-500/60 data-[separator=focus]:bg-blue-500/60"/>
+
+            {/* Right panel that shows the result of the analysis */}
+            <Panel defaultSize="42" minSize="25" className="bg-panel flex flex-col min-h-0">
+              {/* Tab bar with result and error tabs */}
+              <div className={"h-10 px-3 border-b bg-surface border-hairline flex items-center justify-between shrink-0"}>
+
+                {/* Latency and other information */}
+                <div className={"px-3 py-2 border-b bg-surface border-hairline flex items-center justify-between shrink-0 gap-2"}>
+                  {status !== null && (
+                      <span className={`text-xs font-mono px-2 py-0.5 rounded-full ${status.badge} text-zinc-100`}>
+                    {status.text}
+                  </span>
+                  )}
+
+                  {latencyMs !== null && (
+                      <span className="text-xs font-mono text-zinc-400">
+                    {`Latency: ${latencyMs} ms • AST`}
+                  </span>
+                  )}
+                </div>
+
+                <div className="flex h-full gap-2">
+                  <button type="button"
+                          className = {`h-full px-3 rounded-t-md text-xs font-medium border-b-2 hover:bg-white/5 transition-colors cursor-pointer 
+                            ${tab === 'diagnostics' ? 'text-zinc-100 border-blue-500' : 'text-zinc-500 border-transparent hover:text-zinc-300'}`}
+                          onClick={() => setTab('diagnostics')}
+                  >
+                    Diagnostics
+                  </button>
+
+                  <button type="button"
+                          className = {`h-full px-3 rounded-t-md text-xs font-medium border-b-2 hover:bg-white/5 transition-colors cursor-pointer 
+                              ${tab === 'json' ? 'text-zinc-100 border-blue-500' : 'text-zinc-500 border-transparent hover:text-zinc-300'}`}
+                          onClick={() => setTab('json')}
+                  >
+                    Raw JSON
+                  </button>
+                </div>
+              </div>
+
+
+              {/* Output area where the result of the analysis is displayed */}
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-3 p-4">
+                {
+                  tab === 'json' ? (
+                  <pre className="text-xs font-mono text-zinc-300 whitespace-pre">
+                    {JSON.stringify(result ?? error, null, 2)}
+                  </pre> ) : (
+                    <DiagnosticPanel result={result} error={error} violations={violations} />
+                  )
+                }
+              </div>
+            </Panel>
+
+          </Group>
+        </main>
+
+      {/* Main container ends here */}
+      </div>
+  )
+}
