@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import {Editor} from "@monaco-editor/react";
 import './index.css';
@@ -15,6 +15,63 @@ const SEVERITY_COLORS = {
   ERROR: 'border-l-error',
   WARNING: 'border-l-warning',
   INFO: 'border-l-blue-500'
+}
+
+function DiagnosticPanel({result, error, violations}) {
+
+  if (error?.status === 422) {
+    return (
+        <div className="p-4 rounded-lg border border-violet-500/30 bg-violet-500/10 text-xs space-y-2">
+          <p className="font-semibold text-violet-300">Couldn't build the AST</p>
+          {// display the error detail if available, otherwise display the error message
+              <p className="text-zinc-300">{error.detail}</p>
+          }
+          {// display the parse errors if available
+            Array.isArray(error.parseErrors) && error.parseErrors.length > 0 && (
+              <ul className="list-disc pl-4 space-y-1 font-mono text-violet-200/90">
+                {error.parseErrors.map((err, index) => (
+                    <li key={index}>{typeof err === 'string' ? err : JSON.stringify(err)}</li>
+                ))}
+              </ul>
+            )}
+        </div>
+    );
+  }
+  if (error) {
+    return (
+        <div className="p-4 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-300">
+          <p className="font-semibold">Request failed</p>
+          <p className="text-zinc-300">{error.detail ?? error.message}</p>
+        </div>
+    );
+  }
+  if (Array.isArray(result) && result.length === 0) {
+    return (
+        <div className="p-4 rounded-lg border border-green-500/30 bg-green-500/10 text-xs text-green-300">
+          <p className="font-semibold">No violations found</p>
+          <p className="text-zinc-300">The code passed all the linting rules.</p>
+        </div>
+    );
+  }
+  if (violations.length > 0) {
+    return (
+        violations.map((v) => (
+              <div key={`${v.ruleId}-${v.line}-${v.column}`} className={`border-l-4 pl-2 text-xs ${SEVERITY_COLORS[v.severity]}`}>
+                <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
+                <br/>
+                <span className="text-xs text-zinc-400">{v.suggestion}</span>
+                <br/>
+                <span className="text-zinc-400 font-mono text-[10px]">Line: {v.line}, Column: {v.column}</span>
+              </div>
+          ))
+    );
+  }
+
+  return (
+      <div className="h-full flex items-center justify-center text-center py-12">
+        <p className="text-zinc-400 font-mono">Press the "Analyze" button or use Ctrl+Enter to analyze the code.</p>
+      </div>
+  );
 }
 
 export default function App() {
@@ -66,19 +123,21 @@ export default function App() {
   let status = null;
   const violations = Array.isArray(result) ? result : [];
   if (error?.status === 422)
-    status = {badge: 'bg-parse', text: 'Parsing Error'};
+    status = {badge: 'bg-parse/15 text-parse ring-1 ring-parse/30', text: 'Parsing Error'};
   else if (error)
-    status = {badge: 'bg-error', text: 'Request failed'};
+    status = {badge: 'bg-error/15 text-error ring-1 ring-error/30', text: 'Request failed'};
   else if (Array.isArray(result) && result.length > 0) {
     const count = result.length;
-    status = {badge: 'bg-error', text: `${count} ${count > 1 ? 'violations' : 'violation'} found`};
+    status = {badge: 'bg-error/15 text-error ring-1 ring-error/30', text: `${count} ${count > 1 ? 'violations' : 'violation'} found`};
   }
   else if (Array.isArray(result))
-    status = {badge: 'bg-ok', text: 'No violations found'};
+    status = {badge: 'bg-ok/15 text-ok ring-1 ring-ok/30', text: 'No violations found'};
 
 
   // Store the code analysis function in a ref so it can be called from the editor's keybinding
-  analyserRef.current = analyzeCode;
+  useEffect(() => {
+    analyserRef.current = analyzeCode;
+  });
 
   return (
       <div className="h-screen w-screen overflow-hidden flex flex-col">
@@ -240,17 +299,7 @@ export default function App() {
                   <pre className="text-xs font-mono text-zinc-300 whitespace-pre">
                     {JSON.stringify(result ?? error, null, 2)}
                   </pre> ) : (
-                    <>
-                      {violations.map((v) => (
-                          <div key={`${v.ruleId}-${v.line}-${v.column}`} className={`border-l-4 pl-2 text-xs ${SEVERITY_COLORS[v.severity]}`}>
-                            <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
-                            <br/>
-                            <span className="text-xs text-zinc-400">{v.suggestion}</span>
-                            <br/>
-                            <span className="text-zinc-400 font-mono text-[10px]">Line: {v.line}, Column: {v.column}</span>
-                          </div>
-                      ))}
-                    </>
+                    <DiagnosticPanel result={result} error={error} violations={violations} />
                   )
                 }
               </div>
