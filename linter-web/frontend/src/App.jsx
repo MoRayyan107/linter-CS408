@@ -17,7 +17,7 @@ const SEVERITY_COLORS = {
   INFO: 'border-l-blue-500'
 }
 
-function DiagnosticPanel({result, error, violations}) {
+function DiagnosticPanel({result, error, violations, onSelect}) {
 
   if (error?.status === 422) {
     return (
@@ -56,13 +56,19 @@ function DiagnosticPanel({result, error, violations}) {
   if (violations.length > 0) {
     return (
         violations.map((v) => (
-              <div key={`${v.ruleId}-${v.line}-${v.column}`} className={`border-l-4 pl-2 text-xs ${SEVERITY_COLORS[v.severity]}`}>
+            <button onClick={() => onSelect(v)}
+              type='button'
+              className={`w-full text-left block text-xs border-l-4 pl-2 py-1 rounded-r hover:bg-white/5 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 transition-colors cursor-pointer ${SEVERITY_COLORS[v.severity]}`}
+              key={`${v.ruleId}-${v.line}-${v.column}`}
+            >
+              <div key={`${v.ruleId}-${v.line}-${v.column}`}>
                 <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
                 <br/>
                 <span className="text-xs text-zinc-400">{v.suggestion}</span>
                 <br/>
                 <span className="text-zinc-400 font-mono text-[10px]">Line: {v.line}, Column: {v.column}</span>
               </div>
+            </button>
           ))
     );
   }
@@ -85,6 +91,16 @@ export default function App() {
   const [tab, setTab] = useState('diagnostics'); // 'diagnostics' or 'violations' (raw JSON output)
   const editorRef = useRef(null);  // Holds the instance of editor
   const analyserRef = useRef(null); // Holds the reference to the analyzeCode function
+  const monacoRef = useRef(null);  // Holds the reference to the monaco instance
+
+  function goToViolation(violation) {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    editor.revealLine(violation.line);
+    editor.setPosition({ lineNumber: violation.line, column: violation.column });
+    editor.focus();
+  }
 
   async function analyzeCode() {
     if (loading) return;
@@ -138,6 +154,27 @@ export default function App() {
   useEffect(() => {
     analyserRef.current = analyzeCode;
   });
+
+  // Squiggle icons when thers any violations in the code this kinda highlights the code
+  useEffect(() => {
+    const currMonaco = monacoRef.current;
+    const currEditor = editorRef.current;
+    if (!currMonaco || !currEditor) return;
+
+    const decorateSquiggles = violations.map((v) => ({
+      startLineNumber: v.line,
+      startColumn: v.column,
+      endLineNumber: v.line,
+      endColumn: v.column,
+      message: `${v.message}  (${v.ruleId})`,
+      severity:
+        (v.severity === 'ERROR') ?
+            currMonaco.MarkerSeverity.Error :
+            currMonaco.MarkerSeverity.Warning
+    }));
+
+    currMonaco.editor.setModelMarkers(currEditor.getModel(), 'linter', decorateSquiggles);
+  }, [result]);
 
   return (
       <div className="h-screen w-screen overflow-hidden flex flex-col">
@@ -238,6 +275,7 @@ export default function App() {
                     })}
                     onMount={(editor, monaco) => {
                       editorRef.current = editor;
+                      monacoRef.current = monaco;
                       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => analyserRef.current());
                       editor.onDidChangeCursorPosition((e) => {
                         setCursorPos({line: e.position.lineNumber, column: e.position.column});
@@ -299,7 +337,7 @@ export default function App() {
                   <pre className="text-xs font-mono text-zinc-300 whitespace-pre">
                     {JSON.stringify(result ?? error, null, 2)}
                   </pre> ) : (
-                    <DiagnosticPanel result={result} error={error} violations={violations} />
+                    <DiagnosticPanel result={result} error={error} violations={violations} onSelect={goToViolation}/>
                   )
                 }
               </div>
