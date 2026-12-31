@@ -11,6 +11,37 @@ const DEFAULT_CODE = `public class Test {
   
 }`;
 
+const SAMPLE_CODES = {
+  'empty-catch':
+      `public class Test {
+      
+  public void test() {
+    try {
+      // some code that may throw an exception
+    } catch (Exception e) {
+      // empty catch block
+    }
+  }
+}`,
+  
+  'tx-self': `import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Service;
+
+@Service  
+public class Test {
+  
+  public void methodA() {
+    methodB(); // self-invocation, won't trigger transaction
+  }
+   
+  @Transactional
+  public void methodB() {
+    // some transactional code
+  }
+}`
+
+}
+
 const SEVERITY_COLORS = {
   ERROR: 'border-l-error',
   WARNING: 'border-l-warning',
@@ -61,7 +92,7 @@ function DiagnosticPanel({result, error, violations, onSelect}) {
               className={`w-full text-left block text-xs border-l-4 pl-2 py-1 rounded-r hover:bg-white/5 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 transition-colors cursor-pointer ${SEVERITY_COLORS[v.severity]}`}
               key={`${v.ruleId}-${v.line}-${v.column}`}
             >
-              <div key={`${v.ruleId}-${v.line}-${v.column}`}>
+              <div>
                 <span className="font-semibold">{v.severity}</span> - {v.message} <span className="text-zinc-400 font-mono">({v.ruleId})</span>
                 <br/>
                 <span className="text-xs text-zinc-400">{v.suggestion}</span>
@@ -92,6 +123,7 @@ export default function App() {
   const editorRef = useRef(null);  // Holds the instance of editor
   const analyserRef = useRef(null); // Holds the reference to the analyzeCode function
   const monacoRef = useRef(null);  // Holds the reference to the monaco instance
+  const [selectedSample, setSelectedSample] = useState('');
 
   function goToViolation(violation) {
     const editor = editorRef.current;
@@ -161,11 +193,15 @@ export default function App() {
     const currEditor = editorRef.current;
     if (!currMonaco || !currEditor) return;
 
-    const decorateSquiggles = violations.map((v) => ({
+    const model = currEditor.getModel();
+    if (!model) return;
+
+    const list = Array.isArray(result) ? result : [];
+    const decorateSquiggles = list.map((v) => ({
       startLineNumber: v.line,
-      startColumn: v.column,
+      startColumn: v.column ?? 1,
       endLineNumber: v.line,
-      endColumn: v.column,
+      endColumn: model.getLineMaxColumn(v.column),
       message: `${v.message}  (${v.ruleId})`,
       severity:
         (v.severity === 'ERROR') ?
@@ -173,7 +209,7 @@ export default function App() {
             currMonaco.MarkerSeverity.Warning
     }));
 
-    currMonaco.editor.setModelMarkers(currEditor.getModel(), 'linter', decorateSquiggles);
+    currMonaco.editor.setModelMarkers(model, 'linter', decorateSquiggles);
   }, [result]);
 
   return (
@@ -198,7 +234,17 @@ export default function App() {
 
             <select
                 aria-label="Load Sample"
-                defaultValue=""
+                value={selectedSample}
+                onChange={(e) => {
+                  const sampleCode = SAMPLE_CODES[e.target.value];
+                  if (sampleCode) {
+                    setCode(sampleCode);
+                    setSelectedSample(e.target.value);
+                    setResult(null);
+                    setError(null);
+                    setLatencyMs(null);
+                  }
+                }}
                 className="h-8 px-2.5 rounded-md text-xs font-medium bg-white/5 border border-white/10 text-zinc-300 hover:border-white/20 focus:outline-none transition-colors cursor-pointer"
             >
               <option value="" disabled className="bg-surface text-zinc-400">

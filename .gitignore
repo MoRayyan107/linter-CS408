@@ -7,19 +7,12 @@
 ### Ignore all .iml files
 *.iml
 
-## do not include the copilot instructions
-copilot-instructions.md
-
 ## ignore the graphify
 graphify-out/
 .graphify_detect.json
 
 ## any example Java files in the docs folder
 docs/*.java
-
-#3 claude md
-CLAUDE.md
-.claude
 
 ## additional files to ignore
 Fixes.md
