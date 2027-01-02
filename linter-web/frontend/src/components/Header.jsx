@@ -41,7 +41,7 @@ export default function Header({
                 {/* Analyze btn also detect keypresses */}
                 <button
                     type="button"
-                    disabled={canAnalyze || loading}
+                    disabled={!canAnalyze || loading}
                     onClick={onAnalyze}
                     className="h-8 px-3.5 rounded-md text-xs font-semibold bg-zinc-100 text-zinc-950 hover:bg-white flex cursor-pointer disabled:cursor-not-allowed items-center gap-2 transition-colors disabled:opacity-60 disabled:bg-gray-600"
                 >

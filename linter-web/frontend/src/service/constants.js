@@ -1,5 +1,3 @@
-
-
 export const DEFAULT_CODE = `public class Test {
   
   public static void main(String[] args) {

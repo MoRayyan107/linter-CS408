@@ -1,11 +1,5 @@
 export async function analyzeCode({
-    loading,
-    selectedRules,
-    code,
-    onLoadingChange,
-    onErrorChange,
-    onSuccessResult,
-    onLatencyChange,
+    loading, selectedRules, code, onLoadingChange, onErrorChange, onSuccessResult, onLatencyChange,
 })
 {
     if (loading || selectedRules.length === 0) return;
@@ -21,15 +15,17 @@ export async function analyzeCode({
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ language: 'java', sourceCode: code, selectedRules: selectedRules }),
+            body: JSON.stringify({
+                language: 'java',
+                sourceCode: code,
+                selectedRules: selectedRules
+            }),
         });
 
         const data = await response.json();
 
-        if (!response.ok)
-            onErrorChange({status: response.status, ...data});
-        else
-            onSuccessResult(data);
+        if (!response.ok) onErrorChange({status: response.status, ...data});
+        else onSuccessResult(data);
 
     }
     catch(error){

@@ -1,4 +1,3 @@
-import * as Const from "../service/constants.js";
 import {useEffect, useRef, useState} from "react";
 import {Editor} from "@monaco-editor/react";
 
@@ -50,7 +49,7 @@ export default function EditorPanel({
                     <button
                         type="button"
                         className="rounded-md text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-white/5 transition-colors cursor-pointer"
-                        onClick={() => onResetCode(Const.DEFAULT_CODE)}
+                        onClick={onResetCode}
                     >
                         Reset Code
                     </button>
